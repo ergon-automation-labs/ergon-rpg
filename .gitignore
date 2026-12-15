@@ -30,3 +30,5 @@ _build_cursor_test/
 # version proof is per-push. Neither belongs in the repo.
 .compile-hash
 .version_for_pre_push
+
+__pycache__/
