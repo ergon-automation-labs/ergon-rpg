@@ -311,7 +311,29 @@ defmodule BotArmyRpg.NATS.Consumer do
       subject: "rpg.quest.complete",
       type: :request_reply,
       description: "Complete a quest and award XP multiplier"
-    }
+    },
+    %{subject: "rpg.quest.completed", type: :publish, description: "Quest completed event"},
+    %{subject: "rpg.quest.created", type: :publish, description: "Quest created event"},
+    %{
+      subject: "rpg.progression.awarded",
+      type: :publish,
+      description: "Progression awarded event"
+    },
+    %{
+      subject: "rpg.consequence.triggered",
+      type: :publish,
+      description: "RPG consequence triggered"
+    },
+    %{subject: "bot.rpg.pulse", type: :publish, description: "RPG bot heartbeat"},
+    %{subject: "rpg.session.started", type: :publish, description: "RPG session started"},
+    %{subject: "rpg.session.paused", type: :publish, description: "RPG session paused"},
+    %{subject: "rpg.session.resumed", type: :publish, description: "RPG session resumed"},
+    %{subject: "rpg.session.ended", type: :publish, description: "RPG session ended"},
+    %{subject: "rpg.scene.fact.added", type: :publish, description: "RPG scene fact added"},
+    %{subject: "rpg.character.created", type: :publish, description: "RPG character created"},
+    %{subject: "rpg.character.updated", type: :publish, description: "RPG character updated"},
+    %{subject: "rpg.theme.current", type: :publish, description: "Current RPG theme update"},
+    %{subject: "rpg.theme.changed", type: :publish, description: "RPG theme changed event"}
   ]
 
   @doc """
