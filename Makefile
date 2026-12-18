@@ -3,44 +3,9 @@ SCRIPTS_DIRECTORY ?= $(abspath $(CURDIR)/../scripts)
 
 .PHONY: setup help deps test dialyzer coverage check format clean release publish-release setup-hooks setup-db reset-db logs push-and-publish rpg-theme-cyberpunk rpg-session-start rpg-start-round rpg-next-turn rpg-spectate-help sync-release-version compile
 
-help:
-	@echo "RPG Bot"
-	@echo ""
-	@echo "Setup commands:"
-	@echo "  make setup           - Set up project (deps.get + install git hooks + setup database)"
-	@echo "  make setup-hooks     - Install git hooks for pre-push validation"
-	@echo "  make setup-db        - Create and migrate test database (required for testing)"
-	@echo "  make reset-db        - Drop and recreate test database (useful for troubleshooting)"
-	@echo ""
-	@echo "Development commands:"
-	@echo "  make test            - Run all tests"
-	@echo "  make credo           - Run linter"
-	@echo "  make dialyzer        - Run static analysis"
-	@echo "  make coverage        - Run tests with coverage"
-	@echo "  make check           - Run all checks (test, credo, dialyzer)"
-	@echo "  make format          - Format Elixir code"
-	@echo "  make clean           - Clean build artifacts"
-	@echo ""
-	@echo "Operations (deployed server logs):"
-	@echo "  make logs            - Tail server log with grc (auto-detected by repo name; make -C .. install-grc)"
-	@echo ""
-	@echo "Release commands:"
-	@echo "  make release         - Build OTP release locally"
-	@echo "  make publish-release - Build, package, and publish to GitHub"
-	@echo ""
-	@echo "Normal workflow:"
-	@echo "  git push             - Fast compile+test validation"
-	@echo "  make push-and-publish - Push then publish release asset"
-	@echo ""
-	@echo "RPG game control:"
-	@echo "  make rpg-theme-cyberpunk  - Set cyberpunk theme with rules"
-	@echo "  make rpg-session-start    - Start session with bot players"
-	@echo "  make rpg-start-round SESSION_ID=... - Begin a round"
-	@echo "  make rpg-next-turn SESSION_ID=...   - Advance turn (bot autoplay)"
-	@echo "  make rpg-spectate-help    - Show spectate controls"
-	@echo ""
 
-setup: init deps setup-hooks setup-db
+##@ Setup commands
+setup: init deps setup-hooks setup-db ## Set up project (deps.get + install git hooks + setup database)
 	@echo "✓ Setup complete!"
 	@echo ""
 	@echo "Next steps:"
@@ -49,13 +14,13 @@ setup: init deps setup-hooks setup-db
 	@echo "  3. Start developing!"
 	@echo ""
 
-setup-db:
+setup-db: ## Create and migrate test database (required for testing)
 	@echo "Setting up test database..."
 	@MIX_ENV=test $(MIX) ecto.create || true
 	@MIX_ENV=test $(MIX) ecto.migrate
 	@echo "✓ Test database created and migrations applied"
 
-reset-db:
+reset-db: ## Drop and recreate test database (useful for troubleshooting)
 	@echo "⚠️  Resetting test database (dropping and recreating)..."
 	@MIX_ENV=test $(MIX) ecto.drop || true
 	@MIX_ENV=test $(MIX) ecto.create
@@ -77,26 +42,28 @@ _compile-impl:
 deps:
 	$(MIX) deps.get
 
-test:
+##@ Development commands
+test: ## Run all tests
 	$(MIX) test
 
-dialyzer: deps
+dialyzer: deps ## Run static analysis
 	$(MIX) dialyzer
 
-coverage:
+coverage: ## Run tests with coverage
 	$(MIX) coveralls
 
-check: test credo
+check: test credo ## Run all checks (test, credo, dialyzer)
 	@echo "All checks passed!"
 
-format:
+format: ## Format Elixir code
 	$(MIX) format
 
-clean:
+clean: ## Clean build artifacts
 	$(MIX) clean
 	rm -rf _build cover
 
-release:
+##@ Release commands
+release: ## Build OTP release locally
 	@echo "==============================================="
 	@echo "Building OTP release"
 	@echo "==============================================="
@@ -106,7 +73,7 @@ release:
 	@echo "Location: _build/prod/rel/rpg_bot/"
 	@echo ""
 
-publish-release: release
+publish-release: release ## Build, package, and publish to GitHub
 	@echo "==============================================="
 	@echo "Publishing release to GitHub"
 	@echo "==============================================="
@@ -133,7 +100,8 @@ publish-release: release
 	@$(MAKE) publish-deploy-event TARGET=mini
 	@echo ""
 
-push-and-publish: git-push publish-release
+##@ Normal workflow
+push-and-publish: git-push publish-release ## Push then publish release asset
 
 sync-release-version:
 	@VERSION=$$(sed -n 's/^[[:space:]]*version:[[:space:]]*"\([^"]*\)".*/\1/p' mix.exs | head -n 1); \
@@ -147,10 +115,11 @@ sync-release-version:
 # --- RPG game control targets ---
 NATS_SERVER := nats://localhost:4222
 
-rpg-theme-cyberpunk:
+##@ RPG game control
+rpg-theme-cyberpunk: ## Set cyberpunk theme with rules
 	@nats request --server $(NATS_SERVER) rpg.theme.change '{"setting":"cyberpunk","tone":"gritty","mechanic":"hacking","rules":{"dice_notation":"1d20","action_types":["attack","hack","evade","buff","inspect","inspire"],"initiative_method":"roll"},"tenant_id":"00000000-0000-0000-0000-000000000001"}' --timeout 5s
 
-rpg-session-start:
+rpg-session-start: ## Start session with bot players
 	@nats request --server $(NATS_SERVER) rpg.session.start '{"bot_ids":["gtd_bot","synapse","llm_bot"],"scene_description":"Neon-drenched alleyway. Three figures circle each other under a flickering hologram ad.","tenant_id":"00000000-0000-0000-0000-000000000001"}' --timeout 5s
 
 rpg-mission-start:
@@ -163,21 +132,21 @@ rpg-mission-stop:
 	fi
 	@nats request --server $(NATS_SERVER) rpg.mission.stop '{"session_id":"$(SESSION_ID)","tenant_id":"00000000-0000-0000-0000-000000000001"}' --timeout 5s
 
-rpg-start-round:
+rpg-start-round: ## SESSION_ID=... - Begin a round
 	@if [ -z "$(SESSION_ID)" ]; then \
 	  echo "Error: SESSION_ID not set. Usage: make rpg-start-round SESSION_ID=e291bf79-..."; \
 	  exit 1; \
 	fi
 	@nats request --server $(NATS_SERVER) rpg.turn.start_round '{"session_id":"$(SESSION_ID)","tenant_id":"00000000-0000-0000-0000-000000000001"}' --timeout 5s
 
-rpg-next-turn:
+rpg-next-turn: ## SESSION_ID=...   - Advance turn (bot autoplay)
 	@if [ -z "$(SESSION_ID)" ]; then \
 	  echo "Error: SESSION_ID not set. Usage: make rpg-next-turn SESSION_ID=e291bf79-..."; \
 	  exit 1; \
 	fi
 	@nats request --server $(NATS_SERVER) rpg.turn.next '{"session_id":"$(SESSION_ID)","tenant_id":"00000000-0000-0000-0000-000000000001"}' --timeout 5s
 
-rpg-spectate-help:
+rpg-spectate-help: ## Show spectate controls
 	@echo "RPG Spectate — Hearth TUI controls"
 	@echo ""
 	@echo "  Tab (x2)      - Switch to spectate panel"
@@ -191,7 +160,8 @@ rpg-spectate-help:
 	@echo "  3. make rpg-start-round SESSION_ID=<id-from-step-2>"
 	@echo "  4. Open hearth TUI, Tab to spectate, press n to watch bots play"
 
-logs:
+##@ Operations (deployed server logs)
+logs: ## Tail server log with grc (auto-detected by repo name; make -C .. install-grc)
 	@$(SCRIPTS_DIRECTORY)/tail_bot_log.sh
 
 # Shared targets (push, credo, pre-push-cleanup, bump-version, git-push).
@@ -202,3 +172,4 @@ $(warning bot_army_infra not found at $(BOT_ARMY_COMMON_MK) - shared targets una
 else
 include $(BOT_ARMY_COMMON_MK)
 endif
+HELP_TITLE := RPG Bot
