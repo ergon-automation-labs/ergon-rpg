@@ -9,16 +9,23 @@ defmodule BotArmyRpg.ProgressionSubscriber do
   use GenServer
   require Logger
 
+  alias BotArmyRpg.CharacterProvisioning
   alias BotArmyRpg.CharacterStore
   alias BotArmyRpg.LootEngine
   alias BotArmyRpg.Progression.Companions
+
+  @report_subject "events.wife_care.self_report.recorded"
 
   @subjects [
     "events.gtd.task.created",
     "events.gtd.task.completed",
     "events.fitness.workout.logged",
-    "events.learning.lesson.completed"
+    "events.learning.lesson.completed",
+    @report_subject
   ]
+
+  # A report is paid what the house said it was worth, up to this.
+  @report_xp_cap 20
 
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -63,6 +70,7 @@ defmodule BotArmyRpg.ProgressionSubscriber do
           _ ->
             case event_to_xp(msg.topic, decoded) do
               {:ok, xp_amount, loot_source} ->
+                ensure_reporter(msg.topic, tenant_id, decoded)
                 handle_progression(tenant_id, decoded, xp_amount, loot_source)
 
               {:error, reason} ->
@@ -82,26 +90,49 @@ defmodule BotArmyRpg.ProgressionSubscriber do
     {:noreply, state}
   end
 
+  # Her first report is what starts her character.
+  defp ensure_reporter(@report_subject, tenant_id, %{"user_id" => user_id})
+       when is_binary(user_id) do
+    case CharacterProvisioning.ensure_user_character(user_id, tenant_id, "Abby") do
+      {:ok, _character} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("[ProgressionSubscriber] No character for a report: #{inspect(reason)}")
+    end
+  end
+
+  defp ensure_reporter(_topic, _tenant_id, _event), do: :ok
+
   # Event → XP mapping
-  defp event_to_xp("events.gtd.task.completed", event) do
+  @doc false
+  def event_to_xp("events.gtd.task.completed", event) do
     priority = Map.get(event, "priority", "normal")
     xp = priority_xp(priority)
     {:ok, xp, "gtd_task"}
   end
 
-  defp event_to_xp("events.fitness.workout.logged", event) do
+  def event_to_xp("events.fitness.workout.logged", event) do
     intensity = Map.get(event, "intensity", "moderate")
     xp = intensity_xp(intensity)
     {:ok, xp, "fitness_workout"}
   end
 
-  defp event_to_xp("events.learning.lesson.completed", event) do
+  def event_to_xp("events.learning.lesson.completed", event) do
     difficulty = Map.get(event, "difficulty", "intermediate")
     xp = difficulty_xp(difficulty)
     {:ok, xp, "learning_lesson"}
   end
 
-  defp event_to_xp(topic, _event) do
+  # No loot: a report is small and frequent, and an item for each would bury the real finds.
+  def event_to_xp(@report_subject, event) do
+    case get_in(event, ["payload", "xp"]) do
+      xp when is_integer(xp) and xp > 0 -> {:ok, min(xp, @report_xp_cap), nil}
+      other -> {:error, {:nothing_earned, other}}
+    end
+  end
+
+  def event_to_xp(topic, _event) do
     {:error, {:unknown_topic, topic}}
   end
 

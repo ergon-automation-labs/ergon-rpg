@@ -20,6 +20,32 @@ defmodule BotArmyRpg.CharacterProvisioningTest do
     :ok
   end
 
+  describe "ensure_user_character/3" do
+    @tenant_of_hers "00000000-0000-0000-0000-000000000001"
+    @her "00000000-0000-0000-0000-000000000002"
+
+    test "starts one at level 1 when there is none" do
+      BotArmyRpg.ThemeStoreMock
+      |> expect(:get_current, fn @tenant_of_hers -> {:ok, %{"setting" => "fantasy"}} end)
+
+      BotArmyRpg.CharacterStoreMock
+      |> expect(:get_by_user_id, fn @tenant_of_hers, @her -> {:error, :not_found} end)
+      |> expect(:create, fn payload -> {:ok, payload} end)
+
+      assert {:ok, %{"name" => "Abby", "level" => 1, "user_id" => @her}} =
+               CharacterProvisioning.ensure_user_character(@her, @tenant_of_hers, "Abby")
+    end
+
+    test "never makes a second one, and never on a failed read" do
+      for answer <- [{:ok, %{"id" => "c1"}}, {:error, :timeout}] do
+        expect(BotArmyRpg.CharacterStoreMock, :get_by_user_id, fn _tenant, _user -> answer end)
+
+        assert answer ==
+                 CharacterProvisioning.ensure_user_character(@her, @tenant_of_hers, "Abby")
+      end
+    end
+  end
+
   describe "ensure_bot_character/2" do
     test "returns existing character when found" do
       tenant = "00000000-0000-0000-0000-000000000001"

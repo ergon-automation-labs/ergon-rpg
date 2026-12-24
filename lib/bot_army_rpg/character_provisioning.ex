@@ -37,6 +37,36 @@ defmodule BotArmyRpg.CharacterProvisioning do
   end
 
   @doc """
+  Ensure a person has a character of their own, so what they earn has somewhere to land.
+
+  Only a clean "there is none" creates one: a store that could not be read is not an empty
+  store, and a second sheet for the same person would split what they earn.
+  """
+  @spec ensure_user_character(String.t(), String.t(), String.t()) ::
+          {:ok, map()} | {:error, term()}
+  def ensure_user_character(user_id, tenant_id, name) do
+    store = Application.get_env(:bot_army_rpg, :character_store, BotArmyRpg.CharacterStore)
+
+    case store.get_by_user_id(tenant_id, user_id) do
+      {:error, :not_found} ->
+        store.create(%{
+          "name" => name,
+          "race" => "Human",
+          "class" => "Adventurer",
+          "level" => 1,
+          "stats" => default_stats_for_theme(tenant_id),
+          "inventory" => BotArmyRpg.Defaults.default_inventory(),
+          "tenant_id" => tenant_id,
+          "user_id" => user_id,
+          "notes" => "Began with her first report."
+        })
+
+      answer ->
+        answer
+    end
+  end
+
+  @doc """
   Get the character for a bot, returning nil if none exists.
   """
   @spec get_bot_character(String.t() | atom(), String.t() | nil) :: map() | nil
